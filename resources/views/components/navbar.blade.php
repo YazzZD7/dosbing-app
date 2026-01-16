@@ -13,7 +13,7 @@
         <div class="nav-links">
             @if(auth()->user()->isAdmin())
                 <a href="{{ route('admin.dashboard') }}" class="nav-link {{ request()->routeIs('admin.dashboard') ? 'active' : '' }}">Dashboard</a>
-                
+
                 <div class="nav-dropdown">
                     <a href="#" class="nav-link nav-dropdown-toggle {{ request()->routeIs('admin.users*') ? 'active' : '' }}">
                         Data Master <span class="dropdown-toggle"></span>
@@ -26,10 +26,12 @@
                 </div>
 
                 <a href="{{ route('admin.submissions') }}" class="nav-link {{ request()->routeIs('admin.submissions*') ? 'active' : '' }}">Pengajuan</a>
+
             @elseif(auth()->user()->isDosen())
                 <a href="{{ route('dosen.dashboard') }}" class="nav-link {{ request()->routeIs('dosen.dashboard') ? 'active' : '' }}">Dashboard</a>
                 <a href="{{ route('dosen.requests') }}" class="nav-link {{ request()->routeIs('dosen.requests*') ? 'active' : '' }}">Permintaan</a>
                 <a href="{{ route('dosen.students') }}" class="nav-link {{ request()->routeIs('dosen.students*') ? 'active' : '' }}">Mahasiswa Saya</a>
+
             @elseif(auth()->user()->isMahasiswa())
                 <a href="{{ route('mahasiswa.dashboard') }}" class="nav-link {{ request()->routeIs('mahasiswa.dashboard') ? 'active' : '' }}">Dashboard</a>
                 <a href="{{ route('mahasiswa.browse') }}" class="nav-link {{ request()->routeIs('mahasiswa.browse*') ? 'active' : '' }}">Cari Dosen</a>
@@ -37,6 +39,30 @@
             @endif
         </div>
 
+        {{-- ✅ NOTIF ICON --}}
+        @php
+            $notifRoute = null;
+            if(auth()->user()->isDosen()){
+                $notifRoute = route('dosen.notifications');
+            } elseif(auth()->user()->isMahasiswa()){
+                $notifRoute = route('mahasiswa.notifications');
+            }
+
+            $unreadCount = auth()->user()->notifications()->unread()->count();
+        @endphp
+
+        @if($notifRoute)
+            <a href="{{ $notifRoute }}" class="nav-link" style="position:relative; margin-right:12px;">
+                🔔
+                @if($unreadCount > 0)
+                    <span style="position:absolute; top:-6px; right:-10px; background:red; color:white; border-radius:50%; padding:2px 6px; font-size:12px;">
+                        {{ $unreadCount }}
+                    </span>
+                @endif
+            </a>
+        @endif
+
+        {{-- ✅ USER MENU --}}
         <div class="user-menu">
             <div class="user-menu-btn">
                 <div class="user-avatar">
@@ -50,18 +76,20 @@
                     <path d="M6 9l6 6 6-6"/>
                 </svg>
             </div>
+
             <div class="user-dropdown">
                 @if(auth()->user()->isDosen())
                     <a href="{{ route('dosen.profile') }}" class="dropdown-item">Edit Profil</a>
                     <div class="dropdown-divider"></div>
                 @endif
-                
+
                 <form action="{{ route('logout') }}" method="POST">
                     @csrf
                     <button type="submit" class="dropdown-item" style="color: var(--error);">Logout</button>
                 </form>
             </div>
         </div>
+
         @else
         <div class="nav-links">
             <a href="{{ route('login') }}" class="btn btn-primary btn-sm">Login</a>

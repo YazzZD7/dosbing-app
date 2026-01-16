@@ -12,7 +12,7 @@ class DosenController extends Controller
     public function dashboard()
     {
         $lecturer = auth()->user()->lecturer;
-        
+
         if (!$lecturer) {
             abort(403, 'Lecturer profile not found.');
         }
@@ -31,7 +31,12 @@ class DosenController extends Controller
 
         $notifications = auth()->user()->notifications()->unread()->latest()->take(5)->get();
 
-        return view('dashboard', compact('lecturer', 'pendingSubmissions', 'approvedSubmissions', 'notifications'));
+        return view('dashboard', compact(
+            'lecturer',
+            'pendingSubmissions',
+            'approvedSubmissions',
+            'notifications'
+        ));
     }
 
     public function profile()
@@ -45,10 +50,10 @@ class DosenController extends Controller
         $lecturer = auth()->user()->lecturer;
 
         $validated = $request->validate([
-            'expertise' => 'nullable|string',
-            'specialization' => 'nullable|string|max:255',
-            'bio' => 'nullable|string',
-            'quota' => 'required|integer|min:0',
+            'expertise'       => 'nullable|string',
+            'specialization'  => 'nullable|string|max:255',
+            'bio'             => 'nullable|string',
+            'quota'           => 'required|integer|min:0',
         ]);
 
         $lecturer->update($validated);
@@ -59,7 +64,7 @@ class DosenController extends Controller
     public function requests()
     {
         $lecturer = auth()->user()->lecturer;
-        
+
         $submissions = AdvisorSubmission::where('lecturer_id', $lecturer->id)
             ->with('student.user')
             ->latest()
@@ -70,8 +75,8 @@ class DosenController extends Controller
 
     public function approveSubmission($id)
     {
-        $submission = AdvisorSubmission::findOrFail($id);
-        $lecturer = auth()->user()->lecturer;
+        $submission = AdvisorSubmission::with('student.user')->findOrFail($id);
+        $lecturer   = auth()->user()->lecturer;
 
         if ($submission->lecturer_id !== $lecturer->id) {
             abort(403);
@@ -85,21 +90,26 @@ class DosenController extends Controller
             return back()->with('error', 'You have reached your quota limit.');
         }
 
+        // update status
         $submission->update([
-            'status' => 'approved',
+            'status'      => 'approved',
             'approved_at' => now(),
         ]);
 
+        // kuota dosen berkurang (dipakai)
         $lecturer->incrementUsedQuota();
 
-        // Send notification to student
+        // ✅ Notifikasi ke mahasiswa
         Notification::create([
             'user_id' => $submission->student->user_id,
-            'type' => 'submission_approved',
-            'message' => "Pengajuan Anda kepada {$lecturer->user->name} telah disetujui!",
-            'data' => [
-                'lecturer_name' => $lecturer->user->name,
-                'approved_at' => now()->format('d-m-Y H:i:s'),
+            'type'    => 'submission_approved',
+            'message' => "Pengajuan Anda kepada {$lecturer->user->name} telah DISSETUJUI ✅",
+            'data'    => [
+                'submission_id'  => $submission->id,
+                'lecturer_name'  => $lecturer->user->name,
+                'status'         => 'approved',
+                'approved_at'    => now()->format('d-m-Y H:i:s'),
+                'redirect_url'   => '/mahasiswa/submissions',
             ],
         ]);
 
@@ -108,8 +118,8 @@ class DosenController extends Controller
 
     public function rejectSubmission(Request $request, $id)
     {
-        $submission = AdvisorSubmission::findOrFail($id);
-        $lecturer = auth()->user()->lecturer;
+        $submission = AdvisorSubmission::with('student.user')->findOrFail($id);
+        $lecturer   = auth()->user()->lecturer;
 
         if ($submission->lecturer_id !== $lecturer->id) {
             abort(403);
@@ -124,19 +134,22 @@ class DosenController extends Controller
         ]);
 
         $submission->update([
-            'status' => 'rejected',
+            'status'           => 'rejected',
             'rejection_reason' => $validated['rejection_reason'],
         ]);
 
-        // Send notification to student
+        // ✅ Notifikasi ke mahasiswa
         Notification::create([
             'user_id' => $submission->student->user_id,
-            'type' => 'submission_rejected',
-            'message' => "Pengajuan Anda kepada {$lecturer->user->name} ditolak. Alasan: {$validated['rejection_reason']}",
-            'data' => [
-                'lecturer_name' => $lecturer->user->name,
+            'type'    => 'submission_rejected',
+            'message' => "Pengajuan Anda kepada {$lecturer->user->name} DITOLAK ❌",
+            'data'    => [
+                'submission_id'    => $submission->id,
+                'lecturer_name'    => $lecturer->user->name,
+                'status'           => 'rejected',
                 'rejection_reason' => $validated['rejection_reason'],
-                'rejected_at' => now()->format('d-m-Y H:i:s'),
+                'rejected_at'      => now()->format('d-m-Y H:i:s'),
+                'redirect_url'     => '/mahasiswa/submissions',
             ],
         ]);
 
@@ -146,7 +159,7 @@ class DosenController extends Controller
     public function students()
     {
         $lecturer = auth()->user()->lecturer;
-        
+
         $students = AdvisorSubmission::where('lecturer_id', $lecturer->id)
             ->where('status', 'approved')
             ->with('student.user')
